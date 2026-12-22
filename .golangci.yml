@@ -1,0 +1,40 @@
+# golangci-lint v2 configuration.
+version: "2"
+
+linters:
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - unused
+    - misspell
+    - noctx
+    - wrapcheck
+    - modernize
+  settings:
+    wrapcheck:
+      # Our own internal packages already return contextualized errors
+      # (ConfigError/MinioError or fmt.Errorf-wrapped at their boundaries), so
+      # re-wrapping them at call sites adds no value. wrapcheck still applies to
+      # genuinely external libraries (cobra, viper, minio, vault, ...).
+      ignore-package-globs:
+        - github.com/grizzlybite/minio-manager/**
+        # errgroup.Wait() is a pass-through of the first goroutine error, which
+        # our code has already produced and wrapped.
+        - golang.org/x/sync/errgroup
+        # singleflight.Do likewise returns the (already wrapped) error of the
+        # shared call.
+        - golang.org/x/sync/singleflight
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      - path: _test.go
+        linters:
+          - errcheck
+          - wrapcheck
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

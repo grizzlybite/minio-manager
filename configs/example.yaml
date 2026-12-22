@@ -1,0 +1,88 @@
+# yaml-language-server: $schema=../schemas/minio-manager.schema.json
+# Проверка структуры без обращения к MinIO и без значений секретов:
+# minio-manager validate --config configs/example.yaml
+#
+# Для plan и apply задайте MINIO_ENDPOINT, MINIO_ACCESS_KEY, MINIO_SECRET_KEY,
+# MINIO_ALICE_PASSWORD и MINIO_BOB_PASSWORD в окружении процесса.
+
+minio:
+  # endpoint: minio.storage.svc.cluster.local:9000  # если пропущен, берётся MINIO_ENDPOINT
+  access_key: env://MINIO_ACCESS_KEY
+  secret_key: env://MINIO_SECRET_KEY
+  tls: false  # для HTTPS укажите true или используйте https:// в адресе
+
+# Для ссылок vault:// в полях секретов можно задать подключение здесь.
+# vault:
+#   addr: https://vault.example.com:8200
+#   token: env://VAULT_TOKEN_MINIO
+# Сам YAML из Consul загружается до разбора этого файла по --consul-key.
+
+state:
+  enabled: true
+  name: backend  # объект minio-manager-state/backend.json
+  # path: teams/backend/prod.json  # вместо name
+  # bucket: minio-manager-state
+
+# Без этой секции режим определяется по state.enabled.
+# true → managed-only, false → allow с записью паролей при каждом apply.
+# management:
+#   existing_resources: managed-only
+#   allowed_prefixes:
+#     buckets: [app-]
+#     policies: [readonly-, readwrite-]
+
+buckets:
+  - name: app-data
+    description: Данные приложения
+    # region: us-east-1  # укажите при необходимости только для создания
+    versioning: true
+    object_locking: false
+    quota_gb: 10  # жёсткая квота 10 ГиБ
+    tags:
+      env: production
+      team: backend
+    # Один бакет, два назначения. Сами разрешения заданы ниже в policies.
+    access:
+      - policy: readwrite-app-data
+        users: [alice]
+      - policy: readonly-app-data
+        users: [bob]
+
+  - name: app-logs
+    description: Журналы приложения
+    lifecycle_days: 30  # срок действия текущих объектов, удаляет MinIO
+    tags:
+      env: production
+      team: platform
+
+users:
+  - name: alice
+    description: Запись, чтение и удаление объектов
+    password: env://MINIO_ALICE_PASSWORD
+    # enabled по умолчанию true. Для отключения укажите false.
+
+  - name: bob
+    description: Только чтение
+    password: env://MINIO_BOB_PASSWORD
+    # Альтернатива для Vault KV v2:
+    # password: vault://secret/minio/bob:password
+    enabled: true
+
+policies:
+  - name: readwrite-app-data
+    statements:
+      - effect: Allow
+        actions: [s3:ListBucket]
+        resources: ["arn:aws:s3:::app-data"]
+      - effect: Allow
+        actions: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+        resources: ["arn:aws:s3:::app-data/*"]
+
+  - name: readonly-app-data
+    statements:
+      - effect: Allow
+        actions: [s3:ListBucket]
+        resources: ["arn:aws:s3:::app-data"]
+      - effect: Allow
+        actions: [s3:GetObject]
+        resources: ["arn:aws:s3:::app-data/*"]

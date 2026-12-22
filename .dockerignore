@@ -1,0 +1,14 @@
+**
+!go.mod
+!go.sum
+!LICENSE
+!THIRD_PARTY_NOTICES.txt
+!cmd/
+!internal/
+!pkg/
+!cmd/**/*.go
+!internal/**/*.go
+!pkg/**/*.go
+**/*_test.go
+!docker/redos8/anchors/.gitkeep
+!docker/redos8/anchors/*.crt

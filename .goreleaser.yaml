@@ -1,0 +1,78 @@
+version: 2
+
+project_name: minio-manager
+
+before:
+  hooks:
+    - go mod tidy -diff
+
+builds:
+  - id: minio-manager
+    main: ./cmd/minio-manager
+    binary: minio-manager
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - >-
+        -s -w
+        -X main.version={{ .Version }}
+        -X main.commit={{ .ShortCommit }}
+        -X main.date={{ .Date }}
+
+archives:
+  - id: minio-manager
+    ids:
+      - minio-manager
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    files:
+      - README.md
+      - LICENSE
+      - THIRD_PARTY_NOTICES.txt
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs?:"
+      - "^test:"
+
+dockers_v2:
+  - id: minio-manager
+    ids:
+      - minio-manager
+    dockerfile: docker/Dockerfile.redos8
+    build_args:
+      BINARY_SOURCE: goreleaser
+    extra_files:
+      - docker/redos8/anchors
+      - LICENSE
+      - THIRD_PARTY_NOTICES.txt
+    images:
+      - grizzlybite/minio-manager
+    tags:
+      - "{{ .Tag }}"
+      - latest
+    platforms:
+      - linux/amd64
+      - linux/arm64

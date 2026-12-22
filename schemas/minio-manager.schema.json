@@ -1,0 +1,419 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "minio-manager",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "minio": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "endpoint": {
+          "type": "string",
+          "description": "Адрес S3, например minio.example.com:9000. Для одной цели можно задать MINIO_ENDPOINT."
+        },
+        "access_key": {
+          "$ref": "#/$defs/secret",
+          "description": "Ключ подключения менеджера. Допустимы env:// и vault://."
+        },
+        "secret_key": {
+          "$ref": "#/$defs/secret",
+          "description": "Секрет менеджера. Для одной цели резервное значение берётся из MINIO_SECRET_KEY."
+        },
+        "tls": {
+          "type": "boolean",
+          "default": false,
+          "description": "HTTPS при true или префиксе https:// в адресе. По умолчанию false."
+        }
+      },
+      "description": "Подключение к одному кластеру MinIO."
+    },
+    "vault": {
+      "$ref": "#/$defs/connection",
+      "description": "Подключение для разрешения ссылок vault:// в полях секретов."
+    },
+    "consul": {
+      "$ref": "#/$defs/connection",
+      "description": "Зарезервировано. Для чтения самого YAML используйте --consul-key и параметры запуска."
+    },
+    "state": {
+      "$ref": "#/$defs/state",
+      "description": "Учёт имён созданных и принятых ресурсов в объекте MinIO."
+    },
+    "management": {
+      "$ref": "#/$defs/management",
+      "description": "Правила обновления существующих ресурсов и проверки имён."
+    },
+    "buckets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/bucket"
+      },
+      "description": "Бакеты и назначения доступа."
+    },
+    "users": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/user"
+      },
+      "description": "Пользователи MinIO. Уникальные имена в пределах кластера."
+    },
+    "policies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/policy"
+      },
+      "description": "Именованные IAM-политики. Встроенные политики здесь не объявляются."
+    }
+  },
+  "$defs": {
+    "secret": {
+      "type": "string",
+      "description": "Значение, env://VARIABLE или vault://mount/path:key.",
+      "pattern": "^(env://[A-Za-z_][A-Za-z_0-9]*$|vault://.+:[^:]+$|(?!(env|vault)://))"
+    },
+    "connection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "addr": {
+          "type": "string",
+          "description": "Адрес сервиса."
+        },
+        "token": {
+          "type": "string",
+          "pattern": "^(env://[A-Za-z_][A-Za-z_0-9]*$|(?!(env|vault)://))",
+          "description": "Токен либо ссылка env://VARIABLE."
+        }
+      }
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "По умолчанию true. При false недоступны --adopt и --prune."
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,64}$",
+          "description": "Имя объекта без расширения .json. По умолчанию default. Несовместимо с path."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "^(?!/)(?!.*//)(?!.*(?:^|/)\\.{1,2}(?:/|$))[^\\\\]+[^/\\\\]$|^[^./\\\\]$",
+          "description": "Полный относительный ключ объекта, например teams/app/prod.json. Вместо name."
+        },
+        "bucket": {
+          "type": "string",
+          "pattern": "^(?!.*\\.\\.)(?![0-9]+(\\.[0-9]+){3}$)[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$",
+          "description": "Служебный бакет. По умолчанию minio-manager-state."
+        }
+      },
+      "not": {
+        "required": [
+          "name",
+          "path"
+        ]
+      }
+    },
+    "management": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existing_resources": {
+          "enum": [
+            "managed-only",
+            "create-only",
+            "fail-on-conflict",
+            "allow"
+          ],
+          "description": "По умолчанию managed-only со state и allow без state. В allow без state пароль устанавливается при каждом apply.",
+          "type": "string"
+        },
+        "allowed_prefixes": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "buckets": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "minItems": 1,
+              "description": "Префиксы имён бакетов."
+            },
+            "users": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "minItems": 1,
+              "description": "Префиксы имён пользователей."
+            },
+            "policies": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "minItems": 1,
+              "description": "Префиксы имён собственных политик."
+            }
+          },
+          "description": "Проверка допустимых начал имён объявленных ресурсов."
+        }
+      }
+    },
+    "grant": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policy": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Политика Allow из раздела policies только для этого бакета."
+        },
+        "users": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "description": "Имена получателей из раздела users."
+        }
+      },
+      "required": [
+        "policy",
+        "users"
+      ]
+    },
+    "bucket": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^(?!.*\\.\\.)(?![0-9]+(\\.[0-9]+){3}$)[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$",
+          "description": "Обязательное имя бакета длиной от 3 до 63 символов."
+        },
+        "description": {
+          "type": "string",
+          "description": "Пояснение для читателей YAML. В MinIO не отправляется."
+        },
+        "region": {
+          "type": "string",
+          "description": "Передаётся при создании. Менеджер не меняет регион существующего бакета."
+        },
+        "versioning": {
+          "type": "boolean",
+          "description": "Версии объектов. Пропуск сохраняет настройку. Для приостановки нужны false и --allow-bucket-reset."
+        },
+        "object_locking": {
+          "type": "boolean",
+          "default": false,
+          "description": "Включает Object Lock при создании и требует версионирования. Само поле не задаёт срок удержания."
+        },
+        "quota_gb": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 17179869183,
+          "description": "Квота в ГиБ. Ноль снимает установленный лимит только с --allow-bucket-reset."
+        },
+        "lifecycle_days": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Срок действия текущих объектов в днях. Ноль с --allow-bucket-reset удаляет правило менеджера."
+        },
+        "tags": {
+          "type": "object",
+          "maxProperties": 50,
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "description": "До 50 пар строк. Непустой словарь заменяет все метки. Для очистки нужны {} и --allow-bucket-reset."
+        },
+        "access": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/grant"
+          },
+          "description": "Назначения политик для этого бакета. Объединяются с users[].policies."
+        }
+      },
+      "if": {
+        "properties": {
+          "object_locking": {
+            "const": true
+          }
+        },
+        "required": [
+          "object_locking"
+        ]
+      },
+      "then": {
+        "properties": {
+          "versioning": {
+            "const": true
+          }
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "user": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Имя и access key пользователя."
+        },
+        "description": {
+          "type": "string",
+          "description": "Пояснение для читателей YAML. В MinIO не отправляется."
+        },
+        "password": {
+          "$ref": "#/$defs/secret",
+          "minLength": 1,
+          "description": "Обязательный секрет пользователя. Допустимы ссылки env:// и vault://."
+        },
+        "policies": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Вместе с buckets[].access определяет все прямые назначения. Пустой результат снимает их у активного пользователя."
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "По умолчанию true, включая уже существующие записи. Для отключения явно задайте false."
+        }
+      },
+      "required": [
+        "name",
+        "password"
+      ]
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "not": {
+            "enum": [
+              "readonly",
+              "readwrite",
+              "writeonly",
+              "consoleAdmin",
+              "diagnostics"
+            ]
+          },
+          "description": "Уникальное имя собственной политики."
+        },
+        "description": {
+          "type": "string",
+          "description": "Пояснение для читателей YAML. В MinIO не отправляется."
+        },
+        "statements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/statement"
+          },
+          "minItems": 1,
+          "description": "Одно или несколько выражений IAM."
+        }
+      },
+      "required": [
+        "name",
+        "statements"
+      ]
+    },
+    "statement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "effect": {
+          "enum": [
+            "Allow",
+            "Deny"
+          ],
+          "type": "string",
+          "description": "Allow разрешает, Deny запрещает."
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "description": "Действия IAM, например s3:GetObject."
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(\\*$|arn:.+)"
+          },
+          "minItems": 1,
+          "description": "ARN бакета или объектов. Суффикс /* означает все объекты бакета."
+        }
+      },
+      "required": [
+        "effect",
+        "actions",
+        "resources"
+      ]
+    }
+  },
+  "if": {
+    "required": [
+      "state"
+    ],
+    "properties": {
+      "state": {
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "const": false
+          }
+        }
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "management": {
+        "properties": {
+          "existing_resources": {
+            "not": {
+              "const": "managed-only"
+            }
+          }
+        }
+      }
+    }
+  }
+}

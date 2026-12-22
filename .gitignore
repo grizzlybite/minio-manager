@@ -1,0 +1,41 @@
+# Go and GoReleaser build outputs
+/bin/
+/dist/
+/minio-manager_*_redos8_*.tar.gz
+/minio-manager
+/minio-manager.exe
+
+# Tests, profiles and coverage
+*.test
+*.test.exe
+*.prof
+/cover.out
+/coverage.out
+/coverage.html
+/coverage/
+
+# Local configuration
+.env
+.env.*
+!.env.example
+/configs/local/
+/minio-*.yml
+/minio-*.yaml
+/*-minio-[0-9][0-9]
+
+# Only public CA certificates belong in the image
+/docker/redos8/anchors/*
+!/docker/redos8/anchors/.gitkeep
+!/docker/redos8/anchors/*.crt
+
+# Python tooling for schema checks
+/.venv/
+__pycache__/
+*.pyc
+
+# Local editor and OS files
+/.idea/
+/.vscode/
+.DS_Store
+*.swp
+/public-export/
