@@ -132,7 +132,26 @@ If you already review bucket and policy changes alongside infrastructure changes
 
 ## State and shared clusters
 
-By default, the CLI stores managed resource names in MinIO. Jobs need no persistent local disk. Assign a distinct `state.path` to each configuration and run one `apply` at a time.
+**State is a JSON object in the same MinIO cluster.** Its default location is `s3://minio-manager-state/default.json`. It lists the buckets, users and policies the CLI created or adopted. It contains no passwords, secret keys or IAM policy documents. Each new Pod reads the object from MinIO, so you do not need a PVC for state.
+
+**When is it created?** With state enabled, `plan` only reads the object. On the first write, `apply` creates the state bucket if missing and enables versioning on the new bucket. It leaves existing bucket settings unchanged. The CLI writes state only when the list of managed resources changes. Updating a quota alone creates no new state version.
+
+**Who has access?** The CLI uses the same MinIO credentials it uses to manage resources. MinIO policies determine access. Permissions on `app-data` alone grant no access to state. Check for policies covering all buckets and restrict write access to the Job's account. Tampering with the list can cause the CLI to update another team’s resources or delete them when run with `--prune`.
+
+Use a separate `state.path` for each configuration. This example selects `s3://minio-manager-state/teams/emdr/prod.json`.
+
+```yaml
+state:
+  enabled: true
+  bucket: minio-manager-state
+  path: teams/emdr/prod.json
+```
+
+Separate paths alone provide no access control. Run one `apply` at a time. See the [sample JSON, permissions and recovery guide](docs/state.md) (in Russian).
+
+### Disabling state
+
+Set `state.enabled: false` to skip reading and writing state. Any existing state object stays in MinIO.
 
 | Behavior | State enabled (default) | State disabled |
 |---|---|---|
