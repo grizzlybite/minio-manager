@@ -1,72 +1,54 @@
 # minio-manager
 
-[Русский](README.md) · **English** · [Download](https://github.com/grizzlybite/minio-manager/releases/latest) · [Quick start](#quick-start) · [Example YAML](configs/example.yaml) · [Kubernetes Job](docs/kubernetes.md)
+[Русский](README.md) · **English** · [Quick start](#quick-start) · [Example YAML](configs/example.yaml) · [Kubernetes Job](docs/kubernetes.md)
 
-`minio-manager` prepares buckets, users and IAM policies on an existing MinIO cluster before an application deploys. Describe the resources in YAML and run the CLI in a CI/CD pipeline or a Kubernetes Job. Use `plan` to review changes and `apply` to make them.
-
-For example, an upload service needs to write files to `app-data`, while a reporting service only needs read access. Keep the permissions alongside your application manifests so you can review both in one pull request and grant access before either service starts.
+`minio-manager` is a GitOps CLI for managing MinIO buckets, users and IAM policies with YAML manifests.
 
 ## Features
 
-| Task | What the CLI does |
-|---|---|
-| Configure buckets | Create buckets, set quotas, tags, versioning and object expiration. Enable Object Lock at creation time |
-| Manage access | Create and update IAM policies, assign them to users, enable or disable accounts and rotate passwords |
-| Load configuration | Read YAML from a file, Consul KV or Vault KV v2. Resolve secrets from environment variables or Vault |
-| Review changes | Report YAML errors with field names and line numbers. Compare the desired configuration with one or more MinIO clusters |
-| Import existing resources | Export the current configuration to YAML with `import` |
-| Track ownership | Optionally store managed resource names in MinIO. Deleting managed resources requires `--prune` |
+- Create buckets with optional Object Lock.
+- Configure quotas, tags, versioning and object expiration.
+- Manage users, passwords and access permissions.
+- Load YAML from a file, Consul KV or Vault KV v2.
+- Read secrets from environment variables and Vault.
+- Validate YAML and report errors with field names and line numbers.
+- Preview and apply changes across one or more clusters.
+- Export existing resources to YAML.
+- Track resource ownership with [state](#state-and-shared-clusters).
 
 ## Quick start
 
-**1. Install the CLI.** Download a [release archive](https://github.com/grizzlybite/minio-manager/releases/latest) for Linux, macOS or Windows. Extract it, add the directory containing the executable to your `PATH` and run the commands below from the directory containing `configs/`. If your archive lacks that directory, save the [minimal example](configs/minimal.yaml) as `configs/minimal.yaml`.
+**Prebuilt binary.** Download the [archive for your platform](https://github.com/grizzlybite/minio-manager/releases/latest) and the [minimal configuration](https://raw.githubusercontent.com/grizzlybite/minio-manager/main/configs/minimal.yaml). Extract the archive, add the executable directory to your `PATH` and save the configuration as `configs/minimal.yaml`.
 
-To build from source, install Make and Go 1.26.12, run `make build` from the repository root and add `bin/` to your `PATH`. You can also [build a Docker image](docs/docker.md).
-
-**2. Validate the configuration.** The [minimal example](configs/minimal.yaml) defines one versioned bucket with a 10 GiB quota.
-
-```yaml
-buckets:
-  - name: demo-data
-    versioning: true
-    quota_gb: 10
-```
-
-Local validation requires neither cluster access nor secret values.
+**Build from source** (Go 1.26.12 and Make). The repository includes the minimal configuration.
 
 ```sh
-minio-manager version
+git clone https://github.com/grizzlybite/minio-manager.git
+cd minio-manager
+make build
+export PATH="$PWD/bin:$PATH"
+```
+
+**First run.** Validate the configuration offline.
+
+```sh
 minio-manager validate --config configs/minimal.yaml
 ```
 
-**3. Select a test cluster.** Set these environment variables.
-
-| Variable | Value |
-|---|---|
-| `MINIO_ENDPOINT` | S3 API endpoint, for example `https://minio.example.com:9000` |
-| `MINIO_ACCESS_KEY` | Access key for the account managing MinIO |
-| `MINIO_SECRET_KEY` | Secret key for that account |
+Set `MINIO_ENDPOINT` (the S3 API endpoint), `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` in your environment. Review the plan against a test cluster.
 
 ```sh
 minio-manager plan --config configs/minimal.yaml
 ```
 
-On an empty cluster the plan lists one new bucket.
-
-```text
-Plan:
-  Buckets:
-    + demo-data
-```
-
-**4. Apply the configuration and check again.** By default the CLI also creates a state bucket and records `demo-data` in `minio-manager-state/default.json`. On a shared cluster, review [ownership settings](#state-and-shared-clusters) first.
+On an empty cluster, `apply` creates the `demo-data` bucket with versioning enabled and a 10 GiB quota. By default, the CLI also creates a [state bucket](#state-and-shared-clusters).
 
 ```sh
 minio-manager apply --config configs/minimal.yaml
 minio-manager plan --config configs/minimal.yaml --detailed-exitcode
 ```
 
-If nothing has changed since the first run, the second plan prints `(no changes)` and exits with code `0`.
+If nothing has changed, the second plan prints `(no changes)` and exits with code `0`.
 
 ## Who can access a bucket?
 
