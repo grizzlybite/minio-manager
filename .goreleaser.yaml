@@ -42,6 +42,11 @@ archives:
       {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
     files:
       - README.md
+      - README.en.md
+      - configs/minimal.yaml
+      - configs/example.yaml
+      - schemas/minio-manager.schema.json
+      - "docs/*.md"
       - LICENSE
       - THIRD_PARTY_NOTICES.txt
 checksum:

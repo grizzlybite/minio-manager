@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=../schemas/minio-manager.schema.json
+buckets:
+  - name: demo-data
+    versioning: true
+    quota_gb: 10

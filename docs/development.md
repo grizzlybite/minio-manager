@@ -61,7 +61,7 @@ Go-тест сверяет YAML-теги, вложенность и типы п�
 
 ## Выпуск релиза
 
-Отправка аннотированного тега вида `v1.0.0` запускает [Release](../.github/workflows/release.yml).
+Отправка аннотированного тега вида `v1.0.0` запускает [Release](https://github.com/grizzlybite/minio-manager/actions/workflows/release.yml).
 Текст аннотации становится описанием релиза. После успешных проверок GoReleaser
 публикует в GitHub Release шесть архивов для Linux, macOS и Windows и файл
 `checksums.txt`. Для [публикации образов](docker.md) требуются секреты

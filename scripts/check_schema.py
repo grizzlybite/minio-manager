@@ -12,6 +12,7 @@ schema = json.loads((ROOT / "schemas/minio-manager.schema.json").read_text())
 Draft202012Validator.check_schema(schema)
 validator = Draft202012Validator(schema)
 fixtures = [
+    (True, (ROOT / "configs/minimal.yaml").read_text()),
     (True, (ROOT / "configs/example.yaml").read_text()),
     (True, "users: [{name: backend, password: env://SECRET, policies: []}]"),
     (True, "buckets: [{name: app-data, tags: {}, quota_gb: 0}]"),

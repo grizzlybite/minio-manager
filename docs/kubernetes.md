@@ -92,3 +92,21 @@ policies:
 В режиме без state и с `allow` она применит пароль из окружения нового Pod.
 При включённом state используйте `--rotate-password emdr-backend` для явной
 ротации. Дождитесь успешного завершения Job до запуска приложения.
+
+## 5. Запустите Job перед синхронизацией в Argo CD
+
+Чтобы Argo CD подготовил бакеты до обновления приложения, добавьте две аннотации в `metadata` самой Job из шага 2. Сохраните её имя и блок `spec`.
+
+```yaml
+metadata:
+  name: minio-manager
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+```
+
+При полной синхронизации Argo CD удалит предыдущую Job с тем же именем и запустит новую. Если `apply` завершится с ошибкой, Argo CD остановит синхронизацию до обновления приложения. При выборочной синхронизации хуки не запускаются.
+
+До запуска `PreSync` подготовьте пространство имён, ключ с YAML в Consul и актуальный Secret. Если External Secrets Operator получает новый манифест только на этапе `Sync` того же приложения, Job может прочитать прежний пароль или не найти Secret. В таком случае синхронизируйте секреты заранее, например в отдельном приложении Argo CD.
+
+Подробнее о [фазах синхронизации и хуках Argo CD](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-waves/).

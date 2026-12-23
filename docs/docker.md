@@ -26,7 +26,7 @@ goreleaser release --snapshot
 docker run --rm --read-only grizzlybite/minio-manager:latest-amd64 version
 ```
 
-В режиме `--snapshot` образы остаются локальными. На ARM64 используйте тег `latest-arm64`. GoReleaser передаёт готовый бинарник в [docker/Dockerfile.redos8](../docker/Dockerfile.redos8) через этап `goreleaser`. При сборке через Make тот же Dockerfile компилирует приложение из исходников.
+В режиме `--snapshot` образы остаются локальными. На ARM64 используйте тег `latest-arm64`. GoReleaser передаёт готовый бинарник в [docker/Dockerfile.redos8](https://github.com/grizzlybite/minio-manager/blob/main/docker/Dockerfile.redos8) через этап `goreleaser`. При сборке через Make тот же Dockerfile компилирует приложение из исходников.
 
 ## Проверить сборку РЕД ОС
 
